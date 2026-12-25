@@ -16,6 +16,10 @@ Tip the dev: **https://www.paypal.com/paypalme/florinbadita**
 
 ## What it is
 
+One phone shows a QR code, the next one reads it and shows a new one. The code carries the room, the phone, its name and a counter: how many times it has been handed on. The first phone shows 0 and every phone that reads it adds one, so after a circle of six phones the first one gets 6.
+
+The phones need internet once, to open the page. After that a small service worker (`public/sw.js`) keeps a copy of the app on the phone, so it also opens in flight mode; with internet the page always comes from the network.
+
 Peer-to-peer browser app, no backend of its own beyond the self-hosted WebRTC stack listed below. Built on `@baditaflorin/mesh-common`, hosted on GitHub Pages from `docs/`.
 
 ## Quickstart (local)

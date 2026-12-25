@@ -35,10 +35,10 @@ async function decodeRenderedQr(page: import("@playwright/test").Page): Promise<
   return code.data;
 }
 
-/** The token is a link to the room: `#r=<room>&p=<peerId>&x=<counter>`. */
-function readToken(token: string): { p: string | null; c: number } {
+/** The token is a link to the room: `#r=<room>&p=<peerId>&x=<counter>&n=<name>`. */
+function readToken(token: string): { p: string | null; c: number; n: string | null } {
   const params = new URLSearchParams(new URL(token).hash.slice(1));
-  return { p: params.get("p"), c: Number(params.get("x") ?? NaN) };
+  return { p: params.get("p"), c: Number(params.get("x") ?? NaN), n: params.get("n") };
 }
 
 test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chains across the mesh", async ({
@@ -67,7 +67,7 @@ test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chain
     //    peer's OWN distinct identity. A shared/hard-coded token would make
     //    these equal — this is the load-bearing check a stub QR encoder fails.
     expect(pa.p, "each peer's QR must encode a DISTINCT peerId").not.toBe(pb.p);
-    const aliceId = pa.p as string;
+    expect(pa.n, "the QR carries the name, for phones without internet").toBe("alice");
 
     // 3. Peer B "scans" A by consuming the EXACT token decoded from A's QR.
     //    (Headless can't point a camera at A's screen, so we feed B the real
@@ -78,16 +78,18 @@ test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chain
     // 4. Cross-peer assertion #1: B's hop (bob) is visible on the OPPOSITE peer A.
     await expect(a.locator(".qs-chain").getByText("bob")).toBeVisible();
 
-    // 5. Cross-peer assertion #2: the chain on A contains alice's REAL peerId-
-    //    derived hop synthesized from the scanned token — proving the payload
-    //    that walked across the QR carried A's genuine identity, end-to-end.
-    const aliceHopShort = `peer-${aliceId.slice(0, 4)}`;
-    await expect(a.locator(".qs-chain").getByText(aliceHopShort)).toBeVisible();
-    await expect(b.locator(".qs-chain").getByText(aliceHopShort)).toBeVisible();
+    // 5. Cross-peer assertion #2: the chain contains alice's hop, made from the scanned token
+    //    alone — proving that her name walked across in the QR code.
+    await expect(a.locator(".qs-chain").getByText("alice")).toBeVisible();
+    await expect(b.locator(".qs-chain").getByText("alice")).toBeVisible();
 
-    // 6. The counter advanced: B's hop counter is A's counter + 1 (token walked).
+    // 6. The counter advanced by one: B's hop counter is A's counter + 1, and that is also what
+    //    B shows to the next phone.
     const status = await a.locator(".qs-status").innerText();
     expect(status).toMatch(new RegExp(`hop\\s+${pa.c + 1}\\b`));
+    await expect
+      .poll(async () => readToken(await decodeRenderedQr(b)))
+      .toMatchObject({ p: pb.p, c: pa.c + 1, n: "bob" });
   } finally {
     await cleanup();
   }

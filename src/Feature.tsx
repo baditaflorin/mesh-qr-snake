@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   MeshNameInput,
-  makeScanPayload,
   parseScanPayload,
   useQRScanner,
   type MeshConfig,
@@ -9,6 +8,7 @@ import {
 } from "@baditaflorin/mesh-common";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
+import { makeToken, nameInToken } from "./token";
 
 type Props = { room: YRoom | null; config: MeshConfig };
 
@@ -63,10 +63,9 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
   const hops = room.doc.getArray<Hop>("hops").toArray();
   const lastHop = hops[hops.length - 1] ?? null;
   const counter = lastHop?.counter ?? 0;
-  const isMyTurn = !lastHop || lastHop.peerId !== room.peerId;
-  // The token to encode: identifies room + peer + counter. Each peer's QR
-  // changes whenever their counter changes.
-  const myToken = makeScanPayload(room.roomId, room.peerId, String(counter + (isMyTurn ? 0 : 1)));
+  // The token to encode: room + peer + counter + name. The counter says how often the token has
+  // been handed on: 0 on the first phone, one more on every phone that reads it.
+  const myToken = makeToken(room.roomId, room.peerId, counter, name);
 
   // Render my QR
   useEffect(() => {
@@ -158,7 +157,7 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
         yHops.push([
           {
             peerId: parsed.p,
-            name: `peer-${parsed.p.slice(0, 4)}`,
+            name: (link && nameInToken(raw)) || `peer-${parsed.p.slice(0, 4)}`,
             counter: parsed.c,
             ts: Date.now(),
           },
@@ -188,7 +187,7 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
           maxLength={32}
         />
         <p className="qs-status">
-          hop {counter} · {hops.length} hops in this chain
+          hop {counter} · {hops.length} {hops.length === 1 ? "hop" : "hops"} in this chain
         </p>
       </header>
 
