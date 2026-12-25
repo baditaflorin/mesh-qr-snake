@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { MeshNameInput, type MeshConfig, type YRoom } from "@baditaflorin/mesh-common";
+import {
+  MeshNameInput,
+  makeScanPayload,
+  parseScanPayload,
+  useQRScanner,
+  type MeshConfig,
+  type YRoom,
+} from "@baditaflorin/mesh-common";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
 
@@ -59,7 +66,7 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
   const isMyTurn = !lastHop || lastHop.peerId !== room.peerId;
   // The token to encode: identifies room + peer + counter. Each peer's QR
   // changes whenever their counter changes.
-  const myToken = JSON.stringify({ p: room.peerId, c: counter + (isMyTurn ? 0 : 1) });
+  const myToken = makeScanPayload(room.roomId, room.peerId, String(counter + (isMyTurn ? 0 : 1)));
 
   // Render my QR
   useEffect(() => {
@@ -121,11 +128,19 @@ function Body({ room, config }: { room: YRoom; config: MeshConfig }) {
     };
   }, [scanning]);
 
+  // Used only to follow a token into its room; the token then comes back here.
+  const { followRoom } = useQRScanner({ onScan: (r) => consumeToken(r.text) });
+
   const consumeToken = (raw: string) => {
     setScanning(false);
+    setScanError(null);
+    if (followRoom(raw)) return;
     try {
-      const parsed = JSON.parse(raw) as { p?: string; c?: number };
-      if (!parsed.p || typeof parsed.c !== "number") {
+      const link = parseScanPayload(raw);
+      const parsed = link
+        ? { p: link.peerId, c: Number(link.extra ?? NaN) }
+        : (JSON.parse(raw) as { p?: string; c?: number });
+      if (!parsed.p || typeof parsed.c !== "number" || Number.isNaN(parsed.c)) {
         setScanError("That QR doesn't look like a snake token.");
         return;
       }
