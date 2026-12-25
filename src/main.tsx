@@ -12,3 +12,8 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// A copy of the app stays on the phone, so it can be opened again without internet.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+}
