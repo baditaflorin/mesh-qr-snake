@@ -35,6 +35,12 @@ async function decodeRenderedQr(page: import("@playwright/test").Page): Promise<
   return code.data;
 }
 
+/** The token is a link to the room: `#r=<room>&p=<peerId>&x=<counter>`. */
+function readToken(token: string): { p: string | null; c: number } {
+  const params = new URLSearchParams(new URL(token).hash.slice(1));
+  return { p: params.get("p"), c: Number(params.get("x") ?? NaN) };
+}
+
 test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chains across the mesh", async ({
   browser,
   baseURL,
@@ -51,11 +57,11 @@ test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chain
     //    off each screen. Each must be a parseable snake token.
     const aliceToken = await decodeRenderedQr(a);
     const bobToken = await decodeRenderedQr(b);
-    const pa = JSON.parse(aliceToken) as { p?: string; c?: number };
-    const pb = JSON.parse(bobToken) as { p?: string; c?: number };
+    const pa = readToken(aliceToken);
+    const pb = readToken(bobToken);
     expect(pa.p, `A's decoded QR must carry a peerId: ${aliceToken}`).toBeTruthy();
     expect(pb.p, `B's decoded QR must carry a peerId: ${bobToken}`).toBeTruthy();
-    expect(typeof pa.c, `A's decoded QR must carry a numeric counter`).toBe("number");
+    expect(Number.isInteger(pa.c), `A's decoded QR must carry a numeric counter`).toBe(true);
 
     // 2. Ground truth, independent of any stub: each peer's QR carries that
     //    peer's OWN distinct identity. A shared/hard-coded token would make
@@ -81,7 +87,7 @@ test("a peer's RENDERED QR decodes to its real token and scanning it daisy-chain
 
     // 6. The counter advanced: B's hop counter is A's counter + 1 (token walked).
     const status = await a.locator(".qs-status").innerText();
-    expect(status).toMatch(new RegExp(`hop\\s+${(pa.c as number) + 1}\\b`));
+    expect(status).toMatch(new RegExp(`hop\\s+${pa.c + 1}\\b`));
   } finally {
     await cleanup();
   }
